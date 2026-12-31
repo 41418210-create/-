@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>露營裝備清單</title>
+<meta name="claude:search" content="露營裝備挑選器。依人數和夜間低溫挑帳篷、睡袋等裝備，即時檢查是否合適，並計算總重量、總價和複製清單。">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2ee;--card:#fff;--ink:#17302b;--mute:#587069;--line:#c5d3cc;--pine:#1f6b52;--on:#fff;--warn:#a63d1f;--sky:#132b45;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101d1a;--card:#182925;--ink:#e6efea;--mute:#9db3ab;--line:#31483f;--pine:#6fcfa5;--on:#0e201a;--warn:#ff9b78;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101d1a;--card:#182925;--ink:#e6efea;--mute:#9db3ab;--line:#31483f;--pine:#6fcfa5;--on:#0e201a;--warn:#ff9b78;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",sans-serif}
+header{background:var(--sky);color:#fff;padding:36px 16px 24px}
+.wrap{max-width:960px;margin:auto}
+h1{margin:0;font-size:2.2rem;font-weight:900}
+.trip{display:flex;flex-wrap:wrap;gap:20px;margin-top:18px}
+.trip label{flex:1;min-width:220px}
+input[type=range]{width:100%;accent-color:#ffc766}
+main{max-width:960px;margin:auto;padding:16px;display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));align-items:start}
+h2{font-size:1.1rem;margin:16px 0 8px}
+.item{display:flex;gap:10px;background:var(--card);border:2px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.item:has(:checked){border-color:var(--pine)}
+.item input{accent-color:var(--pine)}
+.item small{display:block;color:var(--mute)}
+aside{background:var(--card);border-top:6px solid var(--pine);padding:16px;position:sticky;top:env(safe-area-inset-top,0)}
+.big{font-size:1.8rem;font-weight:900}
+.warn{color:var(--warn);font-weight:700}
+.ok{color:var(--pine);font-weight:700}
+ul{padding-left:20px}
+button{font:inherit;font-weight:700;background:var(--pine);color:var(--on);border:0;border-radius:6px;padding:8px 14px;cursor:pointer}
+button.alt{background:none;color:var(--ink);border:1px solid var(--line)}
+textarea{width:100%;height:120px;margin-top:8px}
+@media(max-width:640px){aside{position:static}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>今晚睡山上，帶什麼？</h1>
+<div class="trip">
+<label>露營人數：<b id="pv"></b> 人<input type="range" id="people" min="1" max="6" value="2"></label>
+<label>夜間最低溫：<b id="tv"></b>°C<input type="range" id="temp" min="-5" max="25" value="10"></label>
+</div></div></header>
+<main>
+<div id="list"></div>
+<aside aria-live="polite">
+<h2>我的背包</h2>
+<div class="big" id="total"></div>
+<div id="weight"></div>
+<div id="check"></div>
+<ul id="picked"></ul>
+<button id="copy">複製清單</button> <button class="alt" id="clear">清空</button>
+<div id="out"></div>
+<p><small>價格與重量為示範用估計值。</small></p>
+</aside>
+</main>
+<script>
+// [名稱, 價格, 公斤, 可睡人數或舒適溫度]
+const G={
+帳篷:[["輕量雙人帳",3200,2.1,2],["家庭四人帳",5500,6.5,4],["六人客廳帳",9800,12,6]],
+睡袋:[["夏季薄睡袋",700,.8,15],["三季羽絨睡袋",2600,1.1,5],["雪地羽絨睡袋",6200,1.8,-5]],
+睡墊:[["鋁箔泡棉墊",300,.4,0],["充氣睡墊",1500,.6,0]],
+爐具:[["攻頂爐",900,.2,0],["卡式雙口爐",1800,4,0]],
+照明:[["頭燈",450,.1,0],["露營燈",800,.5,0]],
+安全:[["急救包",1000,.3,0],["防水外套",1900,.4,0]]};
+const single=["帳篷","睡袋","爐具"],sel={};
+const $=id=>document.getElementById(id);
+for(const[c,items]of Object.entries(G)){
+ let h=`<h2>${c}</h2>`;
+ items.forEach(([n,p,w,v],i)=>{
+  const info=c=="帳篷"?`可睡 ${v} 人，`:c=="睡袋"?`舒適溫度 ${v}°C，`:"";
+  h+=`<label class="item"><input type="checkbox" data-c="${c}" data-i="${i}"><span><b>${n}</b><small>${info}${w} 公斤，$${p}</small></span></label>`});
+ $("list").insertAdjacentHTML("beforeend",h);
+}
+function update(){
+ const people=+$("people").value,temp=+$("temp").value;
+ $("pv").textContent=people;$("tv").textContent=temp;
+ let price=0,kg=0,rows=[],msg=[];
+ document.querySelectorAll("#list input:checked").forEach(e=>{
+  const c=e.dataset.c,[n,p,w,v]=G[c][e.dataset.i];
+  const q=c=="睡袋"||c=="睡墊"?people:1;
+  sel[c]=sel[c]||[];
+  price+=p*q;kg+=w*q;rows.push(`${n} × ${q}`);
+  if(c=="帳篷"&&v<people)msg.push(`帳篷只能睡 ${v} 人，請換大一點的。`);
+  if(c=="睡袋"&&v>temp)msg.push(`睡袋只適合 ${v}°C 以上，今晚會冷。`);
+ });
+ const has=c=>document.querySelector(`#list [data-c="${c}"]:checked`);
+ const miss=Object.keys(G).filter(c=>!has(c));
+ if(miss.length)msg.push(`還沒挑：${miss.join("、")}`);
+ $("total").textContent="$"+price.toLocaleString();
+ $("weight").textContent=`總重 ${kg.toFixed(1)} 公斤，每人約 ${(kg/people).toFixed(1)} 公斤`;
+ if(kg/people>12)msg.push("每人超過 12 公斤，步行上山會很吃力。");
+ $("check").innerHTML=msg.length?msg.map(m=>`<p class="warn">⚠ ${m}</p>`).join(""):'<p class="ok">✓ 裝備齊全，可以出發。</p>';
+ $("picked").innerHTML=rows.map(r=>`<li>${r}</li>`).join("");
+ $("out").innerHTML="";
+}
+document.addEventListener("input",e=>{
+ const t=e.target;
+ if(t.type=="checkbox"&&t.checked&&single.includes(t.dataset.c))
+  document.querySelectorAll(`[data-c="${t.dataset.c}"]`).forEach(o=>{if(o!=t)o.checked=false});
+ if(t.tagName!="TEXTAREA")update();
+});
+$("clear").onclick=()=>{document.querySelectorAll("#list input").forEach(e=>e.checked=false);update()};
+$("copy").onclick=async()=>{
+ const s=["露營裝備清單",...[...$("picked").children].map(l=>l.textContent),"總計 "+$("total").textContent,$("weight").textContent].join("\n");
+ try{await navigator.clipboard.writeText(s);$("out").textContent="已複製清單"}
+ catch{$("out").innerHTML="請長按下方文字複製<textarea></textarea>";$("out").querySelector("textarea").value=s}
+};
+update();
+</script>
+</body>
+</html>
